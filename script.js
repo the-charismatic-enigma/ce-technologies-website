@@ -150,10 +150,14 @@ if (workFilters.length && projectCards.length) {
 }
 
 
-// V16 — compose a polished, visitor-controlled enquiry email.
+// V19 — send enquiries through FormSubmit without opening the visitor's email app.
 const enquiryForm = document.querySelector("#enquiry-form");
 if (enquiryForm) {
-  enquiryForm.addEventListener("submit", (event) => {
+  const submitButton = enquiryForm.querySelector('button[type="submit"]');
+  const submitLabel = submitButton?.querySelector(".submit-label");
+  const note = document.querySelector("#enquiry-note");
+
+  enquiryForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!enquiryForm.reportValidity()) return;
 
@@ -162,37 +166,49 @@ if (enquiryForm) {
     const name = String(formData.get("name") || "").trim();
     const replyEmail = String(formData.get("replyEmail") || "").trim();
     const message = String(formData.get("message") || "").trim();
-    if (!message) {
-      const messageField = enquiryForm.querySelector("#enquiry-message");
-      const note = document.querySelector("#enquiry-note");
-      if (note) note.textContent = "Please add a short description of your idea before creating the email draft.";
-      messageField?.focus();
-      return;
-    }
-    const subject = `Enquiry | ${interest} — CE Technologies`;
-    const body = [
-      "CE TECHNOLOGIES",
-      "BUILD WHAT MATTERS.",
-      "",
-      "A NEW CONVERSATION",
-      "────────────────────────",
-      `Topic       : ${interest}`,
-      `Name        : ${name || "Not provided"}`,
-      `Reply email : ${replyEmail || "Not provided"}`,
-      "",
-      "MESSAGE",
-      "────────────────────────",
-      message,
-      "",
-      "────────────────────────",
-      "Sent via the CE Technologies website enquiry form.",
-      "Please reply directly to the sender if a reply address was provided."
-    ].join("\n");
 
-    const mailto = `mailto:contact.cetechnologies@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    const note = document.querySelector("#enquiry-note");
-    if (note) note.textContent = "Your email draft is being prepared. Review the recipient, subject and message in your email app before sending. Nothing has been sent by this website.";
-    window.location.href = mailto;
+    if (!interest || !message) return;
+
+    const payload = {
+      _subject: `New website enquiry | ${interest} — CE Technologies`,
+      _template: "table",
+      name: name || "Not provided",
+      email: replyEmail,
+      interest,
+      message,
+      source: "CE Technologies website contact form"
+    };
+
+    if (submitButton) submitButton.disabled = true;
+    if (submitLabel) submitLabel.textContent = "Sending…";
+    if (note) note.textContent = "Sending your message securely. Please keep this page open.";
+
+    try {
+      const response = await fetch("https://formsubmit.co/ajax/contact.cetechnologies@gmail.com", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || String(result.success) !== "true") {
+        throw new Error(result.message || "The email service could not accept your message.");
+      }
+
+      if (note) note.textContent = "Email sent successfully! Thank you for contacting CE Technologies. We'll get back to you as soon as we can.";
+      enquiryForm.reset();
+      const count = document.querySelector("#enquiry-message-count");
+      if (count) count.textContent = "0 / 3,000";
+    } catch (error) {
+      console.error("CE Technologies enquiry submission failed:", error);
+      if (note) note.textContent = "Your message could not be sent. Please try again, or email contact.cetechnologies@gmail.com directly.";
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+      if (submitLabel) submitLabel.textContent = "Send message";
+    }
   });
 }
 
